@@ -1,0 +1,3 @@
+# The maintainers review every change, including CI, release and package
+# configuration and this file.
+* @atlassian/jira-chat-sdk-adapter-maintainers

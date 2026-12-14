@@ -1,0 +1,164 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`replaying committed webhooks > comment-created.json (ADF body) 1`] = `
+{
+  "dispatched": [
+    {
+      "author": {
+        "fullName": "Alice Smith",
+        "isBot": "unknown",
+        "isMe": false,
+        "userId": "557058:user-001",
+        "userName": "Alice Smith",
+      },
+      "edited": false,
+      "handler": "onNewMessage",
+      "id": "10100",
+      "isMention": false,
+      "markdown": "I found the root cause — it's a session timeout issue.",
+      "text": "I found the root cause — it's a session timeout issue.",
+      "threadId": "jira:PROJ-42",
+    },
+  ],
+  "webhookEvent": "comment_created",
+}
+`;
+
+exports[`replaying committed webhooks > comment-created-by-bot.json 1`] = `
+{
+  "dispatched": [],
+  "webhookEvent": "comment_created",
+}
+`;
+
+exports[`replaying committed webhooks > comment-created-formatted.json 1`] = `
+{
+  "dispatched": [
+    {
+      "author": {
+        "fullName": "User 1",
+        "isBot": false,
+        "isMe": false,
+        "userId": "000000:account-1",
+        "userName": "User 1",
+      },
+      "edited": false,
+      "handler": "onNewMessage",
+      "id": "10209",
+      "isMention": false,
+      "markdown": "bold
+
+* b1
+* b2
+
+\`my code\`\\
+<https://example.atlassian.net/browse/KAN-10>",
+      "text": "bold
+
+- b1
+- b2
+
+my code
+https://example.atlassian.net/browse/KAN-10",
+      "threadId": "jira:KAN-10",
+    },
+  ],
+  "webhookEvent": "comment_created",
+}
+`;
+
+exports[`replaying committed webhooks > comment-created-mention-bot.json 1`] = `
+{
+  "dispatched": [
+    {
+      "author": {
+        "fullName": "User 1",
+        "isBot": false,
+        "isMe": false,
+        "userId": "000000:account-1",
+        "userName": "User 1",
+      },
+      "edited": false,
+      "handler": "onNewMention",
+      "id": "10207",
+      "isMention": true,
+      "markdown": "@000000:account-2 hello",
+      "text": "@000000:account-2 hello",
+      "threadId": "jira:KAN-10",
+    },
+  ],
+  "webhookEvent": "comment_created",
+}
+`;
+
+exports[`replaying committed webhooks > comment-created-mention-other.json 1`] = `
+{
+  "dispatched": [
+    {
+      "author": {
+        "fullName": "User 1",
+        "isBot": false,
+        "isMe": false,
+        "userId": "000000:account-1",
+        "userName": "User 1",
+      },
+      "edited": false,
+      "handler": "onNewMessage",
+      "id": "10208",
+      "isMention": false,
+      "markdown": "@000000:account-3 hey!",
+      "text": "@000000:account-3 hey!",
+      "threadId": "jira:KAN-10",
+    },
+  ],
+  "webhookEvent": "comment_created",
+}
+`;
+
+exports[`replaying committed webhooks > comment-created-plain.json 1`] = `
+{
+  "dispatched": [
+    {
+      "author": {
+        "fullName": "User 1",
+        "isBot": false,
+        "isMe": false,
+        "userId": "000000:account-1",
+        "userName": "User 1",
+      },
+      "edited": false,
+      "handler": "onNewMessage",
+      "id": "10206",
+      "isMention": false,
+      "markdown": "cmt",
+      "text": "cmt",
+      "threadId": "jira:KAN-10",
+    },
+  ],
+  "webhookEvent": "comment_created",
+}
+`;
+
+exports[`replaying committed webhooks > comment-updated-mention-added.json 1`] = `
+{
+  "dispatched": [
+    {
+      "author": {
+        "fullName": "User 1",
+        "isBot": false,
+        "isMe": false,
+        "userId": "000000:account-1",
+        "userName": "User 1",
+      },
+      "edited": true,
+      "handler": "onNewMention",
+      "id": "10206:edit:1796097263401",
+      "isMention": true,
+      "markdown": "cmt @000000:account-2",
+      "text": "cmt @000000:account-2",
+      "threadId": "jira:KAN-10",
+    },
+  ],
+  "webhookEvent": "comment_updated",
+}
+`;
