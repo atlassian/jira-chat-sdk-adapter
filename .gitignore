@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+.env.test
+*.tsbuildinfo
+.docs
+tests/fixtures/real
+coverage
+examples/*/pnpm-lock.yaml
+*.tgz
+
+# Written by the release workflow
+.npmrc-public
+.DS_Store
+.atlassian/
