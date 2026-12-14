@@ -1,0 +1,22 @@
+{
+  "name": "jira-chat-sdk-adapter-example-basic",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx --env-file=.env src/server.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@chat-adapter/shared": "^4.24.0",
+    "@chat-adapter/state-memory": "^4.24.0",
+    "@hono/node-server": "^1.14.0",
+    "chat": "^4.24.0",
+    "@atlassian/jira-chat-sdk-adapter": "file:../..",
+    "hono": "^4.7.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}

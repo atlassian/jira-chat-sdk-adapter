@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# No secrets: the live tests (pnpm test:integration) run locally, because
+# public repositories mustn't hold long-lived credentials.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Vitest 4 needs Node 20 or later.
+        node: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Contributors and public runners install from registry.npmjs.org, so the
+      # lockfile mustn't point at a private mirror.
+      - name: Check the lockfile uses the public registry
+        if: matrix.node == 22
+        run: |
+          if grep -n 'tarball: ' pnpm-lock.yaml | grep -v 'tarball: https://registry.npmjs.org/'; then
+            echo "::error file=pnpm-lock.yaml::Tarball URLs outside registry.npmjs.org. Update dependencies with --registry=https://registry.npmjs.org/"
+            exit 1
+          fi
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+      - run: pnpm run build
+      # Fails below the thresholds in vitest.config.ts.
+      - run: pnpm run test:coverage
+      - name: Check the package contents
+        if: matrix.node == 22
+        run: npm pack --dry-run
+
+  sdk-compat:
+    name: Chat SDK ${{ matrix.sdk }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The lowest version in the peer range, and the newest release.
+        sdk: ["4.17.0", "latest"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm add -D chat@${{ matrix.sdk }} @chat-adapter/shared@${{ matrix.sdk }} @chat-adapter/state-memory@${{ matrix.sdk }}
+      - run: pnpm run typecheck
+      - run: pnpm test

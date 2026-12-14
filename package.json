@@ -1,0 +1,78 @@
+{
+  "name": "@atlassian/jira-chat-sdk-adapter",
+  "packageManager": "pnpm@10.30.3",
+  "version": "0.1.0",
+  "description": "Atlassian's Jira Cloud adapter for the Chat SDK",
+  "author": "Atlassian",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/atlassian/jira-chat-sdk-adapter.git"
+  },
+  "bugs": {
+    "url": "https://github.com/atlassian/jira-chat-sdk-adapter/issues"
+  },
+  "homepage": "https://github.com/atlassian/jira-chat-sdk-adapter#readme",
+  "type": "module",
+  "main": "dist/index.js",
+  "module": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "registry": "https://packages.atlassian.com/api/npm/npm-public/",
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts",
+    "dev": "tsup --watch",
+    "clean": "rm -rf dist coverage",
+    "test": "vitest run --exclude tests/integration.test.ts",
+    "test:integration": "vitest run tests/integration.test.ts --testTimeout=30000",
+    "test:watch": "vitest --exclude tests/integration.test.ts",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "test:coverage": "vitest run --exclude tests/integration.test.ts --coverage",
+    "capture:webhook": "node --env-file=.env scripts/capture-webhook.mjs",
+    "check:scopes": "pnpm build && node --env-file=.env.test scripts/check-scopes.mjs",
+    "prepublishOnly": "pnpm run build"
+  },
+  "keywords": [
+    "chat-sdk",
+    "chat-adapter",
+    "jira",
+    "jira-cloud",
+    "atlassian",
+    "issue-tracking",
+    "comments"
+  ],
+  "peerDependencies": {
+    "@chat-adapter/shared": "^4.17.0",
+    "chat": "^4.17.0"
+  },
+  "devDependencies": {
+    "@atlaskit/adf-schema": "^57.7.71",
+    "@chat-adapter/shared": "^4.24.0",
+    "@chat-adapter/state-memory": "~4.24.0",
+    "@types/mdast": "^4.0.4",
+    "@types/node": "^22.0.0",
+    "@vitest/coverage-v8": "4.1.11",
+    "ajv": "^8.20.0",
+    "ajv-draft-04": "^1.0.0",
+    "chat": "^4.24.0",
+    "dotenv": "^17.4.1",
+    "tsup": "^8.0.0",
+    "typescript": "^5.7.0",
+    "vitest": "^4.1.11"
+  }
+}
