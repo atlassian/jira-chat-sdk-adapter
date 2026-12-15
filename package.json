@@ -1,10 +1,9 @@
 {
   "name": "@atlassian/jira-chat-sdk-adapter",
   "packageManager": "pnpm@10.30.3",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Atlassian's Jira Cloud adapter for the Chat SDK",
   "author": "Atlassian",
-  "private": true,
   "license": "MIT",
   "repository": {
     "type": "git",

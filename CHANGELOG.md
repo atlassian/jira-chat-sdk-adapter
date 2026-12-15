@@ -4,6 +4,8 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-15
+
 The first release as Atlassian's adapter, published as `@atlassian/jira-chat-sdk-adapter`. It's based on the community [`chat-adapter-jira`](https://github.com/KyleKincer/chat-adapter-jira) by Kyle Kincer (MIT), and changes most of its behaviour.
 
 ### Breaking
@@ -50,3 +52,6 @@ The first release as Atlassian's adapter, published as `@atlassian/jira-chat-sdk
 - Errors from credential functions don't include their message, which could contain secrets.
 - `createJiraChatLogger()` filters the Chat SDK's structured log arguments, including comment text, author details and handler errors. Adapter startup diagnostics omit bot names and account IDs.
 - Incremental streaming checks the bot's Jira edit permissions at startup and falls back to one completed comment when Jira confirms no edit permission or omits it. Edit and delete permission errors identify the relevant project grant.
+
+[Unreleased]: https://github.com/atlassian/jira-chat-sdk-adapter/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/atlassian/jira-chat-sdk-adapter/releases/tag/v1.0.0

@@ -94,3 +94,12 @@ node scripts/capture-webhook.mjs --rescrub tests/fixtures/real/*.json
 | 5 | Edit comment 1 to add an @mention of the bot | `comment_updated` |
 | 6 | Delete a comment | `comment_deleted` |
 | 7 | A reply posted by the bot | Self-echo |
+
+## Releasing
+
+Maintainers release from GitHub. Versions follow [Semantic Versioning](https://semver.org/): a breaking change, including a new Chat SDK major version in the peer range, is a new major version.
+
+1. In a PR, set `version` in `package.json` and move the CHANGELOG's Unreleased entries under the new version, with the release date.
+2. Once it's merged, create a GitHub release from `main`, with a tag of `v` and the version, for example `v1.2.0`. Paste the version's CHANGELOG entries as the notes.
+3. Publishing the release runs `.github/workflows/release.yml`. It checks that the tag matches `package.json`, runs the checks, and publishes to Atlassian's Artifactory, which forwards the package to npmjs.com. A pre-release gets the `next` dist-tag instead of `latest`.
+4. Check that the version appears on [npmjs.com](https://www.npmjs.com/package/@atlassian/jira-chat-sdk-adapter). Forwarding can take a few minutes.

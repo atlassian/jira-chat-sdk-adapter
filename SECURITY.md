@@ -64,7 +64,7 @@ who report responsibly and work with us on timing.
 
 ## Supported Versions
 
-We fix security problems in the latest release.
+We fix security problems in the latest release of the current major version, 1.x.
 
 ## Running the Adapter Safely
 

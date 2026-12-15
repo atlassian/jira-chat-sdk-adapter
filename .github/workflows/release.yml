@@ -4,6 +4,11 @@ on:
   release:
     types: [published]
 
+# One release at a time, and never cancel a publish halfway.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -13,6 +18,17 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # The release's tag must be "v" and the version in package.json, so the
+      # published version is the one the release describes.
+      - name: Check the tag matches package.json
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION="$(node -p 'require("./package.json").version')"
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::The release tag is $TAG, but package.json has version $VERSION. Tag the release v$VERSION."
+            exit 1
+          fi
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -29,5 +45,12 @@ jobs:
         uses: atlassian-labs/artifact-publish-token@0e5bfe5891ad54815cf0df07470923f9d292cbeb # v1.0.1
         with:
           output-modes: npm
+      # A pre-release goes to the "next" dist-tag, so `npm install` keeps
+      # getting the latest stable version.
       - name: Publish to npm-public
-        run: npm publish --userconfig=./.npmrc-public --@atlassian:registry="https://packages.atlassian.com/api/npm/npm-public/"
+        env:
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          DIST_TAG=latest
+          if [ "$PRERELEASE" = "true" ]; then DIST_TAG=next; fi
+          npm publish --tag "$DIST_TAG" --userconfig=./.npmrc-public --@atlassian:registry="https://packages.atlassian.com/api/npm/npm-public/"
