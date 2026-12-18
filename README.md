@@ -51,6 +51,28 @@ The bot's name comes from the bot account's Jira display name, so the `userName`
 
 [`examples/basic`](examples/basic) is a complete bot on [Hono](https://hono.dev), with the steps to run it against your site.
 
+To limit which Jira accounts can trigger the bot, check the actor in each handler. For edits, `message.author` identifies the editor. Jira Service Management customers have account type `customer`, and `message.author.isBot` is `"unknown"` when Jira omits the type. This example allows only `atlassian` accounts.
+
+```ts
+import type { Message } from "chat";
+import type { JiraRawMessage } from "@atlassian/jira-chat-sdk-adapter";
+
+function isAllowedActor(message: Message): boolean {
+  const raw = message.raw as JiraRawMessage | undefined;
+  const actor = raw?.webhookEvent === "comment_updated"
+    ? (raw.comment.updateAuthor?.accountId ? raw.comment.updateAuthor : raw.user)
+    : raw?.comment.author;
+  return actor?.accountType === "atlassian";
+}
+
+bot.onNewMention(async (thread, message) => {
+  if (!isAllowedActor(message)) return;
+  await thread.post("Thanks for the mention.");
+});
+```
+
+Use the same check at the start of your `onSubscribedMessage` and `onNewMessage` callbacks.
+
 ## Environment Variables
 
 | Variable | Required | Description |
@@ -330,6 +352,7 @@ It also logs a reminder to check the token's scopes and expiry, which the API ca
 
 ## Known Limits
 
+- **Webhook body size.** The adapter accepts at most 1 MiB per request. Larger bodies get HTTP 413.
 - **A typed `@name` counts as a mention.** The Chat SDK also matches the bot's name in the text, so `@jira-bot` typed as plain text, without picking the bot from Jira's list, still triggers `onNewMention`. The adapter can't prevent that.
 - **Long answers.** A reply over Jira's comment size limit (32,767 characters by default) fails.
 - **Admin webhooks only.** Jira Automation's "Send web request" and Forge triggers can't sign requests the way the adapter checks, so it refuses them. We haven't tested whether they send ADF bodies.

@@ -11,6 +11,7 @@ All notable changes to this package are listed here. The format follows [Keep a 
 ### Changed
 
 - Keep commenter text literal in the README reply and omit it from the basic bot reply.
+- Document Jira data handling, prompt injection controls, site binding and filtering webhook actors by account type.
 
 ### Security
 
