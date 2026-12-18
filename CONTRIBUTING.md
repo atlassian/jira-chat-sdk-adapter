@@ -100,6 +100,8 @@ node scripts/capture-webhook.mjs --rescrub tests/fixtures/real/*.json
 Maintainers release from GitHub. Versions follow [Semantic Versioning](https://semver.org/): a breaking change, including a new Chat SDK major version in the peer range, is a new major version.
 
 1. In a PR, set `version` in `package.json` and move the CHANGELOG's Unreleased entries under the new version, with the release date.
-2. Once it's merged, create a GitHub release from `main`, with a tag of `v` and the version, for example `v1.2.0`. Paste the version's CHANGELOG entries as the notes.
-3. Publishing the release runs `.github/workflows/release.yml`. It checks that the tag matches `package.json`, runs the checks, and publishes to Atlassian's Artifactory, which forwards the package to npmjs.com. A pre-release gets the `next` dist-tag instead of `latest`.
+2. Once it's merged, create a GitHub release from `main`, with a tag of `v` and the version, for example `v1.2.0`. Paste the version's CHANGELOG entries as the notes. For a pre-release version, such as `1.2.0-rc.1`, select **Pre-release**.
+3. Publish it: in **Actions**, open **Release**, click **Run workflow**, keep **main** as the branch, and enter the tag. The workflow checks that the tag is on `main` and matches `package.json`, runs the checks, and publishes to Atlassian's Artifactory, which forwards the package to npmjs.com. A pre-release version gets the `next` dist-tag instead of `latest`.
+
+   The run has to start from `main`, because Artifactory only gives write tokens to runs on `main`. That's why publishing the GitHub release doesn't publish the package.
 4. Check that the version appears on [npmjs.com](https://www.npmjs.com/package/@atlassian/jira-chat-sdk-adapter). Forwarding can take a few minutes.

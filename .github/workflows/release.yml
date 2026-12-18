@@ -1,8 +1,18 @@
 name: Release
 
+# Publishes a release tag to npm. Create the GitHub release first, then run
+# this from main (Actions > Release > Run workflow) with the release's tag.
+#
+# It can't run on the release event: Artifactory only gives write tokens to
+# runs on main, master or release. A run started by a tag gets a read-only
+# token, and npm-public refuses the publish with a 403.
 on:
-  release:
-    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish, for example v1.2.0"
+        required: true
+        type: string
 
 # One release at a time, and never cancel a publish halfway.
 concurrency:
@@ -17,16 +27,37 @@ jobs:
       # For the short-lived Artifactory token, through GitHub's OIDC provider.
       id-token: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      # The release's tag must be "v" and the version in package.json, so the
-      # published version is the one the release describes.
-      - name: Check the tag matches package.json
-        env:
-          TAG: ${{ github.event.release.tag_name }}
+      - name: Check the run is on main
         run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Run this workflow from main, not $GITHUB_REF. Artifactory only gives write tokens to runs on main."
+            exit 1
+          fi
+      # Builds and publishes the tagged commit. The workflow file itself comes
+      # from main.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.tag }}
+          # Full history, to check that the tag is on main.
+          fetch-depth: 0
+      # The tag must be "v" and the version in package.json, so the published
+      # version is the one the release describes. It must also be a tag on
+      # main, not a branch or a commit elsewhere.
+      - name: Check the tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "::error::$TAG isn't a tag. Create the GitHub release first, then run this with its tag."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "refs/tags/$TAG" origin/main; then
+            echo "::error::$TAG isn't on main. Tag a commit on main."
+            exit 1
+          fi
           VERSION="$(node -p 'require("./package.json").version')"
           if [ "$TAG" != "v$VERSION" ]; then
-            echo "::error::The release tag is $TAG, but package.json has version $VERSION. Tag the release v$VERSION."
+            echo "::error::The tag is $TAG, but package.json has version $VERSION. Tag the release v$VERSION."
             exit 1
           fi
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -45,12 +76,11 @@ jobs:
         uses: atlassian-labs/artifact-publish-token@0e5bfe5891ad54815cf0df07470923f9d292cbeb # v1.0.1
         with:
           output-modes: npm
-      # A pre-release goes to the "next" dist-tag, so `npm install` keeps
-      # getting the latest stable version.
+      # A pre-release version, such as 1.2.0-rc.1, goes to the "next"
+      # dist-tag, so `npm install` keeps getting the latest stable version.
       - name: Publish to npm-public
-        env:
-          PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
+          VERSION="$(node -p 'require("./package.json").version')"
           DIST_TAG=latest
-          if [ "$PRERELEASE" = "true" ]; then DIST_TAG=next; fi
+          case "$VERSION" in *-*) DIST_TAG=next ;; esac
           npm publish --tag "$DIST_TAG" --userconfig=./.npmrc-public --@atlassian:registry="https://packages.atlassian.com/api/npm/npm-public/"
