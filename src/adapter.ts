@@ -18,7 +18,7 @@ import { ConsoleLogger, type Logger, Message, parseMarkdown } from "chat";
 import { type AdfRenderOptions, mdastToAdf, textToAdf } from "./adf-converter.js";
 import { cardToAdf } from "./cards.js";
 import { AuthenticationError, PermissionError, ValidationError } from "@chat-adapter/shared";
-import { credentialFromConfig } from "./credentials.js";
+import { credentialFromConfig, resolveCredential } from "./credentials.js";
 import {
 	BotAccountError,
 	BotIdentityError,
@@ -393,10 +393,19 @@ export class JiraAdapter
 		request: Request,
 		options?: WebhookOptions,
 	): Promise<Response> {
-		const secret =
-			this.config.webhookSecret ||
-			process.env.JIRA_WEBHOOK_SECRET ||
-			"";
+		const credential = credentialFromConfig(this.config.webhookSecret, "JIRA_WEBHOOK_SECRET");
+		let secret = "";
+		if (credential !== undefined) {
+			try {
+				secret = await resolveCredential(credential, "webhookSecret");
+			} catch (error) {
+				if (error instanceof AuthenticationError) {
+					this.logger.error(error.message);
+					return new Response(null, { status: 500 });
+				}
+				if (!(error instanceof ValidationError)) throw error;
+			}
+		}
 
 		const result = await handleJiraWebhook(request, secret);
 

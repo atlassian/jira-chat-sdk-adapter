@@ -14,8 +14,8 @@ import v2Updated from "./fixtures/v2/comment-updated-mention-added.json";
 
 const SECRET = "test-secret";
 
-function sign(body: string): string {
-	return `sha256=${createHmac("sha256", SECRET).update(body, "utf-8").digest("hex")}`;
+function sign(body: string, secret = SECRET): string {
+	return `sha256=${createHmac("sha256", secret).update(body, "utf-8").digest("hex")}`;
 }
 
 describe("JiraAdapter", () => {
@@ -1073,6 +1073,34 @@ describe("JiraAdapter", () => {
 
 			expect(getLogger).not.toHaveBeenCalled();
 			expect(configLogger.info).toHaveBeenCalledWith(expect.stringContaining("Resolved bot user"));
+		});
+
+		it.each([() => SECRET, async () => SECRET])("verifies a webhook secret resolver once per request", async (resolve) => {
+			const resolver = vi.fn(resolve);
+			const { adapter } = await started({ webhookSecret: resolver });
+			expect((await adapter.handleWebhook(request({ webhookEvent: "comment_deleted" }))).status).toBe(200);
+			expect(resolver).toHaveBeenCalledTimes(1);
+		});
+
+		it("treats an empty resolved webhook secret as missing", async () => {
+			const { adapter, logger } = await started({ webhookSecret: () => "" });
+			expect((await adapter.handleWebhook(request({ webhookEvent: "comment_deleted" }))).status).toBe(401);
+			expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("no webhook secret"));
+		});
+
+		it("returns 500 and logs only the safe message when a secret resolver fails", async () => {
+			const { adapter, logger } = await started({ webhookSecret: () => { throw new Error("provider details"); } });
+			expect((await adapter.handleWebhook(request({ webhookEvent: "comment_deleted" }))).status).toBe(500);
+			expect(logger.error.mock.calls).toEqual([["Could not get webhookSecret: its resolver function failed."]]);
+		});
+
+		it("reads the environment's webhook secret on each request", async () => {
+			const { adapter } = await started({ webhookSecret: undefined });
+			const event = { webhookEvent: "comment_deleted" };
+			vi.stubEnv("JIRA_WEBHOOK_SECRET", SECRET);
+			expect((await adapter.handleWebhook(request(event))).status).toBe(200);
+			vi.stubEnv("JIRA_WEBHOOK_SECRET", "rotated");
+			expect((await adapter.handleWebhook(request(event, sign(JSON.stringify(event), "rotated")))).status).toBe(200);
 		});
 
 		it("warns about a bad signature", async () => {

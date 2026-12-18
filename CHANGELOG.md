@@ -4,6 +4,10 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Added
+
+- Accept a synchronous or asynchronous webhook secret resolver and read its value for each request.
+
 ### Changed
 
 - Keep commenter text literal in the README reply and omit it from the basic bot reply.

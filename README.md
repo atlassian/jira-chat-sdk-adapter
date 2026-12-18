@@ -76,7 +76,7 @@ Every option can be passed to `createJiraAdapter()`, and each falls back to its 
 | `apiBaseUrl` | `JIRA_API_BASE_URL`, or the API gateway | The API address, without `/rest/api/3` |
 | `email` | `JIRA_EMAIL` | A string, or a function that returns one |
 | `apiToken` | `JIRA_API_TOKEN` | A string, or a function that returns one |
-| `webhookSecret` | `JIRA_WEBHOOK_SECRET` | The webhook's HMAC secret |
+| `webhookSecret` | `JIRA_WEBHOOK_SECRET` | The webhook's HMAC secret, as a string or a sync or async resolver. The adapter reads it once per request. |
 | `botName` | `JIRA_BOT_NAME`, then the account's display name | The name the Chat SDK matches as `@name` in text |
 | `botAccountId` | `JIRA_BOT_ACCOUNT_ID`, then the token's account | If set, it must match the token's account |
 | `processEdits` | `true` | Answer a mention added by editing a comment. See [Edited and Deleted Comments](#edited-and-deleted-comments). |
