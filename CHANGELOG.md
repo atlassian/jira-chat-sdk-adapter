@@ -4,6 +4,10 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Changed
+
+- Keep commenter text literal in the README reply and omit it from the basic bot reply.
+
 ### Security
 
 - Reject malformed webhook signatures before reading the body, enforce a 1 MiB body limit, and verify signatures over the original bytes.

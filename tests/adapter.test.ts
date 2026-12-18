@@ -1424,6 +1424,18 @@ describe("JiraAdapter", () => {
 			expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining("Jira can't store an empty comment"));
 		});
 
+		it("preserves mention syntax in a raw reply", async () => {
+			const { adapter } = await setup();
+			const sent = vi.fn(async (_input: Parameters<typeof fetch>[0], _init?: RequestInit) =>
+				Response.json({ id: "1" }));
+			vi.stubGlobal("fetch", sent);
+
+			await adapter.postMessage("jira:KAN-10", { raw: "<@123>" });
+
+			const body = JSON.parse(String(sent.mock.calls[0]?.[1]?.body)).body;
+			expect(body.content).toEqual([{ type: "paragraph", content: [{ type: "text", text: "<@123>" }] }]);
+		});
+
 		it("sends real content unchanged", async () => {
 			const { adapter } = await setup();
 			const sent: unknown[] = [];

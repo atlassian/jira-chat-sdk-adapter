@@ -29,12 +29,14 @@ const bot = new Chat({
 });
 
 bot.onNewMention(async (thread, message) => {
+  // Send later comments in this thread to onSubscribedMessage.
   await thread.subscribe();
   await thread.post(`Thanks ${thread.mentionUser(message.author.userId)}, I'm on it.`);
 });
 
 bot.onSubscribedMessage(async (thread, message) => {
-  await thread.post(`You said: ${message.text}`);
+  // Keep commenter text literal so it cannot create Jira mentions.
+  await thread.post({ raw: `You said: ${message.text}` });
 });
 
 // Your HTTP route for Jira's webhook, e.g. POST /api/webhooks/jira
@@ -42,6 +44,8 @@ export async function POST(request: Request) {
   return bot.webhooks.jira(request);
 }
 ```
+
+Reply only through the `thread` your handler received. Building a thread ID yourself drops the audience of a [restricted comment](#restricted-comments).
 
 The bot's name comes from the bot account's Jira display name, so the `userName` above is only a placeholder. On a serverless platform, pass `waitUntil` so the reply is written after Jira gets its response: `bot.webhooks.jira(request, { waitUntil })`.
 
