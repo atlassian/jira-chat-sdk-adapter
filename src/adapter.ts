@@ -491,6 +491,9 @@ export class JiraAdapter
 					"Rejected webhook (HTTP 401): the signature doesn't match. Check that the secret on the Jira webhook is exactly webhookSecret (JIRA_WEBHOOK_SECRET).",
 				);
 				return;
+			case "body-too-large":
+				this.logger.warn("Rejected webhook (HTTP 413): the body exceeds 1 MiB");
+				return;
 			case "invalid-json":
 				this.logger.warn("Rejected webhook (HTTP 400): the body is not a JSON object");
 				return;

@@ -1068,7 +1068,7 @@ describe("JiraAdapter", () => {
 
 		it("warns about a bad signature", async () => {
 			const { adapter, logger } = await started();
-			const response = await adapter.handleWebhook(request(commentCreatedFixture, "sha256=00"));
+			const response = await adapter.handleWebhook(request(commentCreatedFixture, "sha256=" + "z".repeat(64)));
 
 			expect(response.status).toBe(401);
 			expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("signature doesn't match"));

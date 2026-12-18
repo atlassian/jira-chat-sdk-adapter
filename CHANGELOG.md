@@ -4,6 +4,10 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Security
+
+- Reject malformed webhook signatures before reading the body, enforce a 1 MiB body limit, and verify signatures over the original bytes.
+
 ## [1.0.0] - 2026-12-15
 
 The first release as Atlassian's adapter, published as `@atlassian/jira-chat-sdk-adapter`. It's based on the community [`chat-adapter-jira`](https://github.com/KyleKincer/chat-adapter-jira) by Kyle Kincer (MIT), and changes most of its behaviour.
