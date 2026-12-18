@@ -150,3 +150,64 @@ describe("handleJiraWebhook reasons", () => {
 		expect(result.reason).toBeUndefined();
 	});
 });
+
+describe("webhook body and signature validation", () => {
+	const limit = 1024 * 1024;
+
+	function request(body: Uint8Array<ArrayBuffer>, headers: Record<string, string> = {}) {
+		const digest = createHmac("sha256", SECRET).update(body).digest("hex");
+		const stream = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(body.subarray(0, limit));
+				controller.enqueue(body.subarray(limit));
+				controller.close();
+			},
+		});
+		const init: RequestInit = {
+			method: "POST", body: stream, duplex: "half",
+			headers: { "x-hub-signature": `sha256=${digest}`, ...headers },
+		};
+		return new Request("https://example.com/webhook", init);
+	}
+
+	it.each([
+		"sha256=" + "z".repeat(64), "sha256=" + "a".repeat(63),
+		"sha256=" + "a".repeat(65), "sha256=", "sha1=" + "a".repeat(64),
+		"sha256=" + "a".repeat(64) + "=x",
+	])("rejects malformed signature %s before reading", async (signature) => {
+		const req = request(new Uint8Array(), { "x-hub-signature": signature });
+		const result = await handleJiraWebhook(req, SECRET);
+		expect(result.reason).toBe("bad-signature");
+		expect(result.response.status).toBe(401);
+		expect(req.bodyUsed).toBe(false);
+	});
+
+	it.each([String(limit + 1), undefined, "1"])("rejects oversized body with length %s", async (length) => {
+		const req = request(new Uint8Array(limit + 1), length ? { "content-length": length } : {});
+		const result = await handleJiraWebhook(req, SECRET);
+		expect(result.reason).toBe("body-too-large");
+		expect(result.response.status).toBe(413);
+		expect(req.bodyUsed).toBe(length !== String(limit + 1));
+	});
+
+	it("accepts exactly 1 MiB", async () => {
+		const json = JSON.stringify(commentCreatedFixture);
+		const bytes = new Uint8Array(limit).fill(0x20);
+		bytes.set(new TextEncoder().encode(json));
+		expect((await handleJiraWebhook(request(bytes), SECRET)).type).toBe("comment_created");
+	});
+
+	it.each(["", "\uFEFF"])("accepts Unicode with optional BOM %j and uppercase hex", async (bom) => {
+		const comment = { ...commentCreatedFixture.comment, body: "café 🦘 漢字" };
+		const bytes = new TextEncoder().encode(bom + JSON.stringify({ ...commentCreatedFixture, comment }));
+		const signature = createHmac("sha256", SECRET).update(bytes).digest("hex").toUpperCase();
+		const result = await handleJiraWebhook(request(bytes, { "x-hub-signature": `sha256=${signature}` }), SECRET);
+		expect(result.payload?.comment.body).toBe(comment.body);
+	});
+
+	it("rejects correctly signed invalid UTF-8", async () => {
+		const result = await handleJiraWebhook(request(new Uint8Array([0xff])), SECRET);
+		expect(result.reason).toBe("invalid-json");
+		expect(result.response.status).toBe(400);
+	});
+});

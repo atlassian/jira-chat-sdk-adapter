@@ -33,7 +33,7 @@ bot.onNewMention(async (thread, message) => {
 	}
 
 	await thread.post({
-		markdown: `Hi ${asker}, I got your comment on **${decodeThreadId(message.threadId).issueKey}**:\n\n> ${message.text.replace(/\n/g, "\n> ")}`,
+		markdown: `Hi ${asker}, I got your comment on **${decodeThreadId(message.threadId).issueKey}**.`,
 	});
 });
 

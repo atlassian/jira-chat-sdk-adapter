@@ -29,12 +29,14 @@ const bot = new Chat({
 });
 
 bot.onNewMention(async (thread, message) => {
+  // Send later comments in this thread to onSubscribedMessage.
   await thread.subscribe();
   await thread.post(`Thanks ${thread.mentionUser(message.author.userId)}, I'm on it.`);
 });
 
 bot.onSubscribedMessage(async (thread, message) => {
-  await thread.post(`You said: ${message.text}`);
+  // Keep commenter text literal so it cannot create Jira mentions.
+  await thread.post({ raw: `You said: ${message.text}` });
 });
 
 // Your HTTP route for Jira's webhook, e.g. POST /api/webhooks/jira
@@ -43,9 +45,33 @@ export async function POST(request: Request) {
 }
 ```
 
+Reply only through the `thread` your handler received. Building a thread ID yourself drops the audience of a [restricted comment](#restricted-comments).
+
 The bot's name comes from the bot account's Jira display name, so the `userName` above is only a placeholder. On a serverless platform, pass `waitUntil` so the reply is written after Jira gets its response: `bot.webhooks.jira(request, { waitUntil })`.
 
 [`examples/basic`](examples/basic) is a complete bot on [Hono](https://hono.dev), with the steps to run it against your site.
+
+To limit which Jira accounts can trigger the bot, check the actor in each handler. For edits, `message.author` identifies the editor. Jira Service Management customers have account type `customer`, and `message.author.isBot` is `"unknown"` when Jira omits the type. This example allows only `atlassian` accounts.
+
+```ts
+import type { Message } from "chat";
+import type { JiraRawMessage } from "@atlassian/jira-chat-sdk-adapter";
+
+function isAllowedActor(message: Message): boolean {
+  const raw = message.raw as JiraRawMessage | undefined;
+  const actor = raw?.webhookEvent === "comment_updated"
+    ? (raw.comment.updateAuthor?.accountId ? raw.comment.updateAuthor : raw.user)
+    : raw?.comment.author;
+  return actor?.accountType === "atlassian";
+}
+
+bot.onNewMention(async (thread, message) => {
+  if (!isAllowedActor(message)) return;
+  await thread.post("Thanks for the mention.");
+});
+```
+
+Use the same check at the start of your `onSubscribedMessage` and `onNewMessage` callbacks.
 
 ## Environment Variables
 
@@ -72,7 +98,7 @@ Every option can be passed to `createJiraAdapter()`, and each falls back to its 
 | `apiBaseUrl` | `JIRA_API_BASE_URL`, or the API gateway | The API address, without `/rest/api/3` |
 | `email` | `JIRA_EMAIL` | A string, or a function that returns one |
 | `apiToken` | `JIRA_API_TOKEN` | A string, or a function that returns one |
-| `webhookSecret` | `JIRA_WEBHOOK_SECRET` | The webhook's HMAC secret |
+| `webhookSecret` | `JIRA_WEBHOOK_SECRET` | The webhook's HMAC secret, as a string or a sync or async resolver. The adapter reads it once per request. |
 | `botName` | `JIRA_BOT_NAME`, then the account's display name | The name the Chat SDK matches as `@name` in text |
 | `botAccountId` | `JIRA_BOT_ACCOUNT_ID`, then the token's account | If set, it must match the token's account |
 | `processEdits` | `true` | Answer a mention added by editing a comment. See [Edited and Deleted Comments](#edited-and-deleted-comments). |
@@ -326,6 +352,7 @@ It also logs a reminder to check the token's scopes and expiry, which the API ca
 
 ## Known Limits
 
+- **Webhook body size.** The adapter accepts at most 1 MiB per request. Larger bodies get HTTP 413.
 - **A typed `@name` counts as a mention.** The Chat SDK also matches the bot's name in the text, so `@jira-bot` typed as plain text, without picking the bot from Jira's list, still triggers `onNewMention`. The adapter can't prevent that.
 - **Long answers.** A reply over Jira's comment size limit (32,767 characters by default) fails.
 - **Admin webhooks only.** Jira Automation's "Send web request" and Forge triggers can't sign requests the way the adapter checks, so it refuses them. We haven't tested whether they send ADF bodies.

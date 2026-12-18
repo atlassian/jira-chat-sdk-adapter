@@ -310,14 +310,16 @@ describe("IDs it refuses", () => {
 
 	it("still edits and deletes with a comment ID and with an edit's message ID", async () => {
 		const { adapter, calls } = await started((_url, init) =>
-			init?.method === "PUT" ? Response.json(comment("10001", BOT_ID, "hi")) : init?.method === "DELETE" ? new Response(null, { status: 204 }) : undefined,
+			init?.method === "DELETE" ? new Response(null, { status: 204 }) : Response.json(comment("10001", BOT_ID, "hi")),
 		);
 
 		await adapter.editMessage("jira:KAN-1", "10001", "hi");
 		await adapter.deleteMessage("jira:KAN-1", "10001:edit:1764583463401");
 
 		expect(calls().map((c) => `${c.method} ${c.url.pathname.replace(/^.*\/rest\/api\/3/, "")}`)).toEqual([
+			"GET /issue/KAN-1/comment/10001",
 			"PUT /issue/KAN-1/comment/10001",
+			"GET /issue/KAN-1/comment/10001",
 			"DELETE /issue/KAN-1/comment/10001",
 		]);
 	});
