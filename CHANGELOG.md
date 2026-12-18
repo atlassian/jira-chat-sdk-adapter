@@ -4,22 +4,7 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
-### Added
-
-- Accept a synchronous or asynchronous webhook secret resolver and read its value for each request.
-
-### Changed
-
-- Keep commenter text literal in the README reply and omit it from the basic bot reply.
-- Document Jira data handling, prompt injection controls, site binding and filtering webhook actors by account type.
-
-### Security
-
-- Limit comment edits and deletions to the bot’s own comments and warn at startup about broader comment permissions.
-
-- Reject malformed webhook signatures before reading the body, enforce a 1 MiB body limit, and verify signatures over the original bytes.
-
-## [1.0.0] - 2026-12-15
+## [1.0.0] - 2026-12-18
 
 The first release as Atlassian's adapter, published as `@atlassian/jira-chat-sdk-adapter`. It's based on the community [`chat-adapter-jira`](https://github.com/KyleKincer/chat-adapter-jira) by Kyle Kincer (MIT), and changes most of its behaviour.
 
@@ -42,6 +27,7 @@ The first release as Atlassian's adapter, published as `@atlassian/jira-chat-sdk
 - Outbound mentions: `thread.mentionUser(id)`, `<@accountId>` and `<@accountId|Name>` become Jira mentions.
 - Edited comments: a mention added by editing is answered once, and attributed to the editor (`processEdits`).
 - `email` and `apiToken` accept functions, so a token can rotate without a restart. The startup checks run again when the credentials change.
+- `webhookSecret` accepts a function too, synchronous or asynchronous, and it's read for each webhook.
 - A warning at startup for a bot account that isn't a service account, and for missing *Browse projects* or *Add comments*.
 - `MissingScopeError`, `BotIdentityError` and `BotAccountError`. Errors keep Jira's own message and add a hint.
 - The token scopes for every endpoint (`ENDPOINT_SCOPES` and related exports), and `pnpm check:scopes`.
@@ -49,6 +35,7 @@ The first release as Atlassian's adapter, published as `@atlassian/jira-chat-sdk
 - Cards are rendered from the Chat SDK's own card elements.
 - Smart links, statuses and dates read as text in `message.text`.
 - `examples/basic`, a bot on Hono.
+- Documentation on how the adapter handles Jira data, its prompt injection controls, site binding, and how to filter webhook actors by account type.
 
 ### Fixed
 
@@ -64,6 +51,9 @@ The first release as Atlassian's adapter, published as `@atlassian/jira-chat-sdk
 - Comment IDs must be numeric and issue keys can't be `.` or `..`, so a crafted message ID can't reach a different endpoint, such as deleting an issue.
 - Project keys are checked before they go into JQL.
 - Webhooks without a valid HMAC signature are refused, and comments are dropped when the bot's credentials can't be verified.
+- Malformed webhook signatures are refused before the body is read, bodies over 1 MiB are refused, and signatures are checked against the original bytes.
+- Edits and deletions are limited to the bot's own comments, and the adapter warns at startup when the bot's comment permissions go further.
+- The README's example reply keeps commenter text literal, and `examples/basic` doesn't repeat it, so a comment can't make the bot create Jira mentions.
 - Errors from credential functions don't include their message, which could contain secrets.
 - `createJiraChatLogger()` filters the Chat SDK's structured log arguments, including comment text, author details and handler errors. Adapter startup diagnostics omit bot names and account IDs.
 - Incremental streaming checks the bot's Jira edit permissions at startup and falls back to one completed comment when Jira confirms no edit permission or omits it. Edit and delete permission errors identify the relevant project grant.
