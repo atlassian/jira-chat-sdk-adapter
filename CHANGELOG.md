@@ -10,6 +10,8 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ### Security
 
+- Limit comment edits and deletions to the bot’s own comments and warn at startup about broader comment permissions.
+
 - Reject malformed webhook signatures before reading the body, enforce a 1 MiB body limit, and verify signatures over the original bytes.
 
 ## [1.0.0] - 2026-12-15

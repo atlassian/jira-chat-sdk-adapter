@@ -17,7 +17,7 @@ import type {
 import { ConsoleLogger, type Logger, Message, parseMarkdown } from "chat";
 import { type AdfRenderOptions, mdastToAdf, textToAdf } from "./adf-converter.js";
 import { cardToAdf } from "./cards.js";
-import { AuthenticationError, ValidationError } from "@chat-adapter/shared";
+import { AuthenticationError, PermissionError, ValidationError } from "@chat-adapter/shared";
 import { credentialFromConfig } from "./credentials.js";
 import {
 	BotAccountError,
@@ -68,6 +68,7 @@ const MENTION_RECORD_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** How many handled mentions to remember without Chat SDK state. */
 const HANDLED_MENTIONS_LIMIT = 10_000;
+const POSTED_COMMENTS_LIMIT = 10_000;
 
 /** How many display names to remember for outbound mentions. */
 const KNOWN_NAMES_LIMIT = 1000;
@@ -85,6 +86,7 @@ const WORK_PERMISSIONS = [
 ];
 
 const CHECKED_PERMISSIONS = [...ADMIN_PERMISSIONS, ...WORK_PERMISSIONS].map(({ key }) => key);
+const BROAD_COMMENT_PERMISSIONS = ["EDIT_ALL_COMMENTS", "DELETE_ALL_COMMENTS"];
 const EDIT_PERMISSIONS = ["EDIT_OWN_COMMENTS", "EDIT_ALL_COMMENTS"];
 
 /** The parts of the Chat SDK's `ChatInstance` the adapter uses. */
@@ -141,6 +143,7 @@ export class JiraAdapter
 	private readonly knownNames = new Map<string, string>();
 	/** Handled mentions, when the Chat SDK has no state: key to expiry time. */
 	private readonly handledMentions = new Map<string, number>();
+	private readonly postedComments = new Set<string>();
 
 	/** Whether edits that add a mention of the bot are processed. */
 	private get processEdits(): boolean {
@@ -308,7 +311,8 @@ export class JiraAdapter
 		// 2. Least privilege.
 		let result: JiraMyPermissions;
 		try {
-			const keys = this.streamingRequested ? [...CHECKED_PERMISSIONS, ...EDIT_PERMISSIONS] : CHECKED_PERMISSIONS;
+			const keys = [...CHECKED_PERMISSIONS, ...BROAD_COMMENT_PERMISSIONS];
+			if (this.streamingRequested) keys.push("EDIT_OWN_COMMENTS");
 			result = await client.getMyPermissions(keys);
 		} catch (error) {
 			const reason = error instanceof Error ? error.message : String(error);
@@ -340,6 +344,14 @@ export class JiraAdapter
 					`The bot account doesn't have ${label} in any project. Grant it on the projects it serves, or replies fail (Jira answers 404 when an account can't browse a project).`,
 				);
 			}
+		}
+
+		if (BROAD_COMMENT_PERMISSIONS.some((key) => has(key) === true)) {
+			this.logger.warn(
+				"The bot account has Edit all comments or Delete all comments. " +
+				"The adapter only edits or deletes the bot's own comments, but a leaked token can still use those rights. " +
+				"Grant only Edit own comments and Delete own comments as needed.",
+			);
 		}
 
 		// 3. The API gateway: scoped tokens, which service accounts always
@@ -646,6 +658,13 @@ export class JiraAdapter
 			decoded.visibility,
 		);
 
+		// Incremental streaming also posts through this method before editing.
+		this.postedComments.add(comment.id);
+		if (this.postedComments.size > POSTED_COMMENTS_LIMIT) {
+			const oldest = this.postedComments.values().next();
+			if (!oldest.done) this.postedComments.delete(oldest.value);
+		}
+
 		return {
 			id: comment.id,
 			threadId,
@@ -669,6 +688,7 @@ export class JiraAdapter
 		return this.postMessage(threadId, { markdown: text });
 	};
 
+	/** Edits a comment only if it was authored by the bot account. */
 	async editMessage(
 		threadId: string,
 		messageId: string,
@@ -679,9 +699,11 @@ export class JiraAdapter
 		const decoded = decodeThreadId(threadId);
 		const adf = this.commentBody(message);
 
+		const commentId = commentIdFromMessageId(messageId);
+		await this.checkCommentOwnership(client, decoded.issueKey, commentId);
 		const comment = await client.updateComment(
 			decoded.issueKey,
-			commentIdFromMessageId(messageId),
+			commentId,
 			adf,
 			decoded.visibility,
 		);
@@ -693,6 +715,7 @@ export class JiraAdapter
 		};
 	}
 
+	/** Deletes a comment only if it was authored by the bot account. */
 	async deleteMessage(
 		threadId: string,
 		messageId: string,
@@ -700,7 +723,21 @@ export class JiraAdapter
 		const client = await this.getClient();
 
 		const decoded = decodeThreadId(threadId);
-		await client.deleteComment(decoded.issueKey, commentIdFromMessageId(messageId));
+		const commentId = commentIdFromMessageId(messageId);
+		await this.checkCommentOwnership(client, decoded.issueKey, commentId);
+		await client.deleteComment(decoded.issueKey, commentId);
+	}
+
+	private async checkCommentOwnership(client: JiraClient, issueKey: string, commentId: string): Promise<void> {
+		const botAccountId = this._botAccountId;
+		if (botAccountId) {
+			if (this.postedComments.has(commentId)) return;
+			const comment = await client.getComment(issueKey, commentId);
+			if (comment?.author?.accountId === botAccountId) return;
+		}
+		const error = new PermissionError("jira", "edit or delete comment");
+		error.message = "The Jira adapter only edits or deletes the bot's own comments.";
+		throw error;
 	}
 
 	// --- Reactions (not supported — no public API) ---

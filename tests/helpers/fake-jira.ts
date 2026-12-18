@@ -13,6 +13,7 @@ export const SAFE_PERMISSIONS = {
 		ADD_COMMENTS: { key: "ADD_COMMENTS", havePermission: true },
 		EDIT_OWN_COMMENTS: { key: "EDIT_OWN_COMMENTS", havePermission: true },
 		EDIT_ALL_COMMENTS: { key: "EDIT_ALL_COMMENTS", havePermission: false },
+		DELETE_ALL_COMMENTS: { key: "DELETE_ALL_COMMENTS", havePermission: false },
 	},
 };
 
