@@ -1,11 +1,14 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { JiraCommentWebhookPayload } from "./types.js";
 
+const MAX_WEBHOOK_BODY_BYTES = 1024 * 1024;
+
 /** Why a webhook was ignored. */
 export type WebhookIgnoredReason =
 	| "missing-secret"
 	| "missing-signature"
 	| "bad-signature"
+	| "body-too-large"
 	| "invalid-json"
 	| "unsupported-event";
 
@@ -42,9 +45,6 @@ export async function handleJiraWebhook(
 		};
 	}
 
-	const bodyText = await request.text();
-
-	// Step 1: Verify HMAC signature
 	const signature = request.headers.get("x-hub-signature");
 	if (!signature) {
 		return {
@@ -53,17 +53,46 @@ export async function handleJiraWebhook(
 			response: new Response(null, { status: 401 }),
 		};
 	}
-	if (!verifySignature(bodyText, signature, webhookSecret)) {
-		return {
-			type: "ignored",
-			reason: "bad-signature",
-			response: new Response(null, { status: 401 }),
-		};
+	if (!/^sha256=[0-9a-f]{64}$/i.test(signature)) {
+		return badSignature();
 	}
 
-	// Step 2: Parse body
+	const contentLength = request.headers.get("content-length");
+	if (contentLength && /^\d+$/.test(contentLength) &&
+		Number(contentLength) > MAX_WEBHOOK_BODY_BYTES) {
+		return bodyTooLarge();
+	}
+
+	const reader = request.body?.getReader();
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	if (reader) {
+		try {
+			for (;;) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				size += value.byteLength;
+				if (size > MAX_WEBHOOK_BODY_BYTES) {
+					await reader.cancel().catch(() => {
+						// A failing source must still receive the size-limit response.
+					});
+					return bodyTooLarge();
+				}
+				if (value.byteLength) chunks.push(value);
+			}
+		} finally {
+			reader.releaseLock();
+		}
+	}
+	const bytes = Buffer.concat(chunks, size);
+	const expected = createHmac("sha256", webhookSecret).update(bytes).digest();
+	const received = Buffer.from(signature.slice(7).toLowerCase(), "hex");
+	if (!timingSafeEqual(expected, received)) return badSignature();
+
+	// Decode only after verifying the exact bytes Jira signed.
 	let payload: JiraCommentWebhookPayload;
 	try {
+		const bodyText = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 		payload = JSON.parse(bodyText) as JiraCommentWebhookPayload;
 	} catch {
 		payload = undefined as unknown as JiraCommentWebhookPayload;
@@ -114,30 +143,10 @@ export async function handleJiraWebhook(
 	}
 }
 
-/**
- * Verify the HMAC-SHA256 signature from Jira.
- * Signature format: "sha256=<hex_digest>"
- */
-function verifySignature(
-	body: string,
-	signature: string | null,
-	secret: string,
-): boolean {
-	if (!signature) return false;
+function badSignature(): WebhookResult {
+	return { type: "ignored", reason: "bad-signature", response: new Response(null, { status: 401 }) };
+}
 
-	const parts = signature.split("=");
-	if (parts.length !== 2 || parts[0] !== "sha256") return false;
-
-	const expected = createHmac("sha256", secret)
-		.update(body, "utf-8")
-		.digest("hex");
-
-	const received = parts[1] as string;
-
-	if (expected.length !== received.length) return false;
-
-	return timingSafeEqual(
-		Buffer.from(expected, "hex"),
-		Buffer.from(received, "hex"),
-	);
+function bodyTooLarge(): WebhookResult {
+	return { type: "ignored", reason: "body-too-large", response: new Response(null, { status: 413 }) };
 }

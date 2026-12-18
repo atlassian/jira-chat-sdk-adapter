@@ -14,8 +14,8 @@ import v2Updated from "./fixtures/v2/comment-updated-mention-added.json";
 
 const SECRET = "test-secret";
 
-function sign(body: string): string {
-	return `sha256=${createHmac("sha256", SECRET).update(body, "utf-8").digest("hex")}`;
+function sign(body: string, secret = SECRET): string {
+	return `sha256=${createHmac("sha256", secret).update(body, "utf-8").digest("hex")}`;
 }
 
 describe("JiraAdapter", () => {
@@ -676,7 +676,7 @@ describe("JiraAdapter", () => {
 			expect(adapter.botUserId).toBe("bot-1");
 			expect(urls()).toEqual([
 				`${GATEWAY}/myself`,
-				`${GATEWAY}/mypermissions?permissions=ADMINISTER,ADMINISTER_PROJECTS,BROWSE_PROJECTS,ADD_COMMENTS`,
+				`${GATEWAY}/mypermissions?permissions=ADMINISTER,ADMINISTER_PROJECTS,BROWSE_PROJECTS,ADD_COMMENTS,EDIT_ALL_COMMENTS,DELETE_ALL_COMMENTS`,
 			]);
 			expect(logger.warn).not.toHaveBeenCalled();
 		});
@@ -696,9 +696,18 @@ describe("JiraAdapter", () => {
 			const urls = fakeJira(serviceAccount(), withPermissions({ EDIT_OWN_COMMENTS: own, EDIT_ALL_COMMENTS: all }));
 			const { adapter, logger, error } = await start({ streaming: true });
 			expect(error).toBeUndefined();
-			expect(urls().find(isPermissionsCheck)).toContain("EDIT_OWN_COMMENTS,EDIT_ALL_COMMENTS");
+			expect(urls().find(isPermissionsCheck)).toContain("EDIT_OWN_COMMENTS");
 			expect(typeof adapter.stream === "function").toBe(buffered);
-			expect(logger.warn.mock.calls.some(([message]) => message.includes("Edit own comments"))).toBe(buffered);
+			expect(logger.warn.mock.calls.some(([message]) => message.includes("Grant Edit own comments"))).toBe(buffered);
+		});
+
+		it.each([
+			[true, false, 1], [false, true, 1], [true, true, 1], [false, false, 0],
+		])("warns about broad comment permissions (edit=%s, delete=%s)", async (edit, remove, warnings) => {
+			fakeJira(serviceAccount(), withPermissions({ EDIT_ALL_COMMENTS: edit, DELETE_ALL_COMMENTS: remove }));
+			const { logger, error } = await start();
+			expect(error).toBeUndefined();
+			expect(logger.warn.mock.calls.filter(([message]) => message.includes("a leaked token can still use those rights"))).toHaveLength(warnings);
 		});
 
 		describe("account type", () => {
@@ -1066,9 +1075,37 @@ describe("JiraAdapter", () => {
 			expect(configLogger.info).toHaveBeenCalledWith(expect.stringContaining("Resolved bot user"));
 		});
 
+		it.each([() => SECRET, async () => SECRET])("verifies a webhook secret resolver once per request", async (resolve) => {
+			const resolver = vi.fn(resolve);
+			const { adapter } = await started({ webhookSecret: resolver });
+			expect((await adapter.handleWebhook(request({ webhookEvent: "comment_deleted" }))).status).toBe(200);
+			expect(resolver).toHaveBeenCalledTimes(1);
+		});
+
+		it("treats an empty resolved webhook secret as missing", async () => {
+			const { adapter, logger } = await started({ webhookSecret: () => "" });
+			expect((await adapter.handleWebhook(request({ webhookEvent: "comment_deleted" }))).status).toBe(401);
+			expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("no webhook secret"));
+		});
+
+		it("returns 500 and logs only the safe message when a secret resolver fails", async () => {
+			const { adapter, logger } = await started({ webhookSecret: () => { throw new Error("provider details"); } });
+			expect((await adapter.handleWebhook(request({ webhookEvent: "comment_deleted" }))).status).toBe(500);
+			expect(logger.error.mock.calls).toEqual([["Could not get webhookSecret: its resolver function failed."]]);
+		});
+
+		it("reads the environment's webhook secret on each request", async () => {
+			const { adapter } = await started({ webhookSecret: undefined });
+			const event = { webhookEvent: "comment_deleted" };
+			vi.stubEnv("JIRA_WEBHOOK_SECRET", SECRET);
+			expect((await adapter.handleWebhook(request(event))).status).toBe(200);
+			vi.stubEnv("JIRA_WEBHOOK_SECRET", "rotated");
+			expect((await adapter.handleWebhook(request(event, sign(JSON.stringify(event), "rotated")))).status).toBe(200);
+		});
+
 		it("warns about a bad signature", async () => {
 			const { adapter, logger } = await started();
-			const response = await adapter.handleWebhook(request(commentCreatedFixture, "sha256=00"));
+			const response = await adapter.handleWebhook(request(commentCreatedFixture, "sha256=" + "z".repeat(64)));
 
 			expect(response.status).toBe(401);
 			expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("signature doesn't match"));
@@ -1194,8 +1231,8 @@ describe("JiraAdapter", () => {
 				}
 				const permissions = permissionsReply(url);
 				if (permissions) return permissions;
-				if (init?.method === "PUT" || init?.method === "DELETE") {
-					return Response.json({ id: "x", author: {}, body: { version: 1, type: "doc", content: [] }, created: "", updated: "" });
+				if (init?.method === "POST" || init?.method === "PUT" || init?.method === "DELETE") {
+					return Response.json({ id: "10206", author: {}, body: { version: 1, type: "doc", content: [] }, created: "", updated: "" });
 				}
 				return Response.json(currentComment);
 			});
@@ -1424,6 +1461,18 @@ describe("JiraAdapter", () => {
 			expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining("Jira can't store an empty comment"));
 		});
 
+		it("preserves mention syntax in a raw reply", async () => {
+			const { adapter } = await setup();
+			const sent = vi.fn(async (_input: Parameters<typeof fetch>[0], _init?: RequestInit) =>
+				Response.json({ id: "1" }));
+			vi.stubGlobal("fetch", sent);
+
+			await adapter.postMessage("jira:KAN-10", { raw: "<@123>" });
+
+			const body = JSON.parse(String(sent.mock.calls[0]?.[1]?.body)).body;
+			expect(body.content).toEqual([{ type: "paragraph", content: [{ type: "text", text: "<@123>" }] }]);
+		});
+
 		it("sends real content unchanged", async () => {
 			const { adapter } = await setup();
 			const sent: unknown[] = [];
@@ -1438,15 +1487,42 @@ describe("JiraAdapter", () => {
 			expect(JSON.stringify(sent[0])).not.toContain('"..."');
 		});
 
-		it("edits and deletes the real comment when given an edit's message ID", async () => {
-			const { adapter, urls } = await setup();
-			const messageId = "10206:edit:1764561263401";
+		it("edits streamed updates and deletes a newly posted comment without an ownership GET", async () => {
+			const { adapter, urls } = await setup({ streaming: true });
+			const before = urls().length;
+			const threadId = "jira:KAN-10";
+			const { id } = await adapter.postMessage(threadId, "...");
+			for (const update of ["first", "first and second", "complete"]) {
+				await adapter.editMessage(threadId, id, update);
+			}
+			await adapter.deleteMessage(threadId, id);
 
-			await adapter.editMessage("jira:KAN-10", messageId, "updated");
-			await adapter.deleteMessage("jira:KAN-10", messageId);
+			const path = `${API}/issue/KAN-10/comment`;
+			expect(urls().slice(before)).toEqual([
+				`POST ${path}`, `PUT ${path}/${id}`, `PUT ${path}/${id}`,
+				`PUT ${path}/${id}`, `DELETE ${path}/${id}`,
+			]);
+		});
 
-			expect(urls()).toContain(`PUT ${API}/issue/KAN-10/comment/10206`);
-			expect(urls()).toContain(`DELETE ${API}/issue/KAN-10/comment/10206`);
+		it("rejects edits and deletions of someone else's comment", async () => {
+			const { adapter, deliver, urls } = await setup();
+			await deliver(v2MentionBot);
+			const before = urls().length;
+			const id = v2MentionBot.comment.id;
+			await expect(adapter.editMessage("jira:KAN-10", id, "updated")).rejects.toThrow("bot's own comments");
+			await expect(adapter.deleteMessage("jira:KAN-10", id)).rejects.toThrow("bot's own comments");
+			const get = `GET ${API}/issue/KAN-10/comment/${id}`;
+			expect(urls().slice(before)).toEqual([get, get]);
+		});
+
+		it("checks ownership after restart and resolves the real comment ID for edits", async () => {
+			const { adapter, deliver, urls } = await setup();
+			await deliver(v2ByBot);
+			const before = urls().length;
+			const id = v2ByBot.comment.id;
+			await adapter.editMessage("jira:KAN-10", `${id}:edit:1764561263401`, "updated");
+			const path = `${API}/issue/KAN-10/comment/${id}`;
+			expect(urls().slice(before)).toEqual([`GET ${path}`, `PUT ${path}`]);
 		});
 	});
 

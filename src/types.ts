@@ -228,10 +228,11 @@ export interface JiraAdapterConfig {
 	apiToken?: CredentialResolver;
 
 	/**
-	 * Webhook secret for HMAC-SHA256 verification.
-	 * Falls back to JIRA_WEBHOOK_SECRET env var.
+	 * Webhook secret for HMAC-SHA256 verification, as a string or a function.
+	 * The adapter resolves it once per request. Falls back to JIRA_WEBHOOK_SECRET,
+	 * also read for each request.
 	 */
-	webhookSecret?: string;
+	webhookSecret?: CredentialResolver;
 
 	/**
 	 * The bot's name, which the Chat SDK matches as `@name` in message text.

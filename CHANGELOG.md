@@ -4,6 +4,21 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Added
+
+- Accept a synchronous or asynchronous webhook secret resolver and read its value for each request.
+
+### Changed
+
+- Keep commenter text literal in the README reply and omit it from the basic bot reply.
+- Document Jira data handling, prompt injection controls, site binding and filtering webhook actors by account type.
+
+### Security
+
+- Limit comment edits and deletions to the bot’s own comments and warn at startup about broader comment permissions.
+
+- Reject malformed webhook signatures before reading the body, enforce a 1 MiB body limit, and verify signatures over the original bytes.
+
 ## [1.0.0] - 2026-12-15
 
 The first release as Atlassian's adapter, published as `@atlassian/jira-chat-sdk-adapter`. It's based on the community [`chat-adapter-jira`](https://github.com/KyleKincer/chat-adapter-jira) by Kyle Kincer (MIT), and changes most of its behaviour.
