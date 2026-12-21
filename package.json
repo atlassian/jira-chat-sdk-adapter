@@ -62,7 +62,7 @@
   "devDependencies": {
     "@atlaskit/adf-schema": "^57.7.71",
     "@chat-adapter/shared": "^4.24.0",
-    "@chat-adapter/state-memory": "~4.24.0",
+    "@chat-adapter/state-memory": "~4.49.0",
     "@types/mdast": "^4.0.4",
     "@types/node": "^22.0.0",
     "@vitest/coverage-v8": "4.1.11",
