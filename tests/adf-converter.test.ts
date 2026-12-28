@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { parseMarkdown, toPlainText } from "chat";
+import { parseMarkdown, stringifyMarkdown, toPlainText } from "chat";
 import {
 	adfToMdast,
 	adfToPlainText,
@@ -675,5 +675,45 @@ describe("adfToPlainText: nodes without their own text", () => {
 	it("reads a smart link without a URL as nothing", () => {
 		expect(adfToPlainText(para({ type: "inlineCard", attrs: {} }))).toBe("");
 		expect(adfToMdast(doc({ type: "blockCard", attrs: {} })).children).toEqual([]);
+	});
+});
+
+describe("blocks that hold several lines", () => {
+	const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+	const list = (type: string, ...items: AdfDocument["content"]) => ({ type, content: items });
+	const item = (...content: AdfDocument["content"]) => ({ type: "listItem", content });
+	const read = (...content: AdfDocument["content"]) => {
+		const adf: AdfDocument = { version: 1, type: "doc", content };
+		return { markdown: stringifyMarkdown(adfToMdast(adf)), text: adfToPlainText(adf) };
+	};
+
+	it("keeps every block in a table cell", () => {
+		const cell = { type: "tableCell", content: [paragraph("first"), list("bulletList", item(paragraph("x")), item(paragraph("y")))] };
+		const { markdown, text } = read({ type: "table", content: [{ type: "tableRow", content: [cell] }] });
+
+		expect(markdown).toContain("| first x y |");
+		expect(text).toBe("first - x - y");
+	});
+
+	it("reads task items as a task list, including nested ones", () => {
+		const task = (text: string, state: string) => ({ type: "taskItem", attrs: { state }, content: [{ type: "text", text }] });
+		const { markdown, text } = read(list("taskList", task("buy milk", "TODO"), list("taskList", task("call Bo", "DONE"))));
+
+		expect(markdown).toContain("[ ] buy milk");
+		expect(markdown).toContain("[x] call Bo");
+		expect(text).toBe("- buy milk\n  - call Bo");
+	});
+
+	it("keeps the paragraphs of an expand apart", () => {
+		const { markdown, text } = read({ type: "expand", content: [paragraph("one"), paragraph("two")] });
+
+		expect(markdown).toBe("one\n\ntwo\n");
+		expect(text).toBe("one\ntwo");
+	});
+
+	it("keeps nested list items apart in plain text", () => {
+		const { text } = read(list("bulletList", item(paragraph("a"), list("bulletList", item(paragraph("b"))))));
+
+		expect(text).toBe("- a\n  - b");
 	});
 });
