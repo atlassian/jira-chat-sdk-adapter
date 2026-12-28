@@ -23,10 +23,41 @@ export function adfToMdast(adf: AdfDocument): Root {
 	if (!adf.content) {
 		return { type: "root", children: [] };
 	}
-	const children = adf.content
-		.map(adfBlockToMdast)
-		.filter((n): n is RootContent => n !== null);
-	return { type: "root", children };
+	return { type: "root", children: adfBlocksToMdast(adf.content) };
+}
+
+/** Blocks that only group other blocks. Their contents are read one by one. */
+const CONTAINER_BLOCKS = new Set(["expand", "nestedExpand", "layoutSection", "layoutColumn"]);
+
+function adfBlocksToMdast(nodes: AdfNode[]): RootContent[] {
+	return nodes.flatMap((node) => {
+		if (CONTAINER_BLOCKS.has(node.type)) return adfBlocksToMdast(node.content ?? []);
+		const block = adfBlockToMdast(node);
+		return block ? [block] : [];
+	});
+}
+
+/** A task or decision list. A nested task list belongs to the item before it. */
+function adfTaskListToMdast(node: AdfNode): RootContent {
+	const items: Array<{ type: "listItem"; spread: boolean; checked?: boolean; children: RootContent[] }> = [];
+	for (const child of node.content ?? []) {
+		if (child.type === "taskList") {
+			const nested = adfTaskListToMdast(child);
+			const previous = items.at(-1);
+			if (previous) previous.children.push(nested);
+			else items.push({ type: "listItem", spread: false, children: [nested] });
+			continue;
+		}
+		items.push({
+			type: "listItem",
+			spread: false,
+			...(child.type === "taskItem" ? { checked: child.attrs?.state === "DONE" } : {}),
+			children: [
+				{ type: "paragraph", children: adfInlinesToMdast(child.content) } as unknown as RootContent,
+			],
+		});
+	}
+	return { type: "list", ordered: false, spread: false, children: items } as unknown as RootContent;
 }
 
 function adfBlockToMdast(node: AdfNode): RootContent | null {
@@ -54,9 +85,7 @@ function adfBlockToMdast(node: AdfNode): RootContent | null {
 				children: (node.content || []).map((item) => ({
 					type: "listItem" as const,
 					spread: false,
-					children: (item.content || [])
-						.map(adfBlockToMdast)
-						.filter((n): n is RootContent => n !== null),
+					children: adfBlocksToMdast(item.content || []),
 				})),
 			} as unknown as RootContent;
 
@@ -69,18 +98,14 @@ function adfBlockToMdast(node: AdfNode): RootContent | null {
 				children: (node.content || []).map((item) => ({
 					type: "listItem" as const,
 					spread: false,
-					children: (item.content || [])
-						.map(adfBlockToMdast)
-						.filter((n): n is RootContent => n !== null),
+					children: adfBlocksToMdast(item.content || []),
 				})),
 			} as unknown as RootContent;
 
 		case "blockquote":
 			return {
 				type: "blockquote",
-				children: (node.content || [])
-					.map(adfBlockToMdast)
-					.filter((n): n is RootContent => n !== null),
+				children: adfBlocksToMdast(node.content || []),
 			} as unknown as RootContent;
 
 		case "codeBlock":
@@ -93,13 +118,15 @@ function adfBlockToMdast(node: AdfNode): RootContent | null {
 		case "rule":
 			return { type: "thematicBreak" };
 
+		case "taskList":
+		case "decisionList":
+			return adfTaskListToMdast(node);
+
 		case "panel":
 			// Render as blockquote with panel type prefix
 			return {
 				type: "blockquote",
-				children: (node.content || [])
-					.map(adfBlockToMdast)
-					.filter((n): n is RootContent => n !== null),
+				children: adfBlocksToMdast(node.content || []),
 			} as unknown as RootContent;
 
 		case "table":
@@ -259,9 +286,7 @@ function adfTableToMdast(node: AdfNode): RootContent | null {
 				)
 				.map((cell) => ({
 					type: "tableCell" as const,
-					children: adfInlinesToMdast(
-						cell.content?.[0]?.content,
-					),
+					children: adfCellToMdast(cell.content),
 				})),
 		}));
 
@@ -272,6 +297,28 @@ function adfTableToMdast(node: AdfNode): RootContent | null {
 		align: null,
 		children: rows,
 	} as unknown as RootContent;
+}
+
+/**
+ * A table cell's blocks as one line: mdast cells only hold inline content, so
+ * paragraphs, list items and the like are separated by a space.
+ */
+function adfCellToMdast(blocks: AdfNode[] = []): Content[] {
+	return blocks.reduce<Content[]>((inlines, block) => {
+		let next: Content[];
+		if (["paragraph", "heading", "taskItem", "decisionItem"].includes(block.type)) {
+			next = adfInlinesToMdast(block.content);
+		} else if (block.type === "codeBlock") {
+			const value = extractText(block);
+			next = value ? [{ type: "inlineCode", value }] : [];
+		} else if (block.type === "blockCard" || block.type === "embedCard") {
+			next = adfInlinesToMdast([{ ...block, type: "inlineCard" }]);
+		} else {
+			next = adfCellToMdast(block.content);
+		}
+		if (next.length === 0) return inlines;
+		return inlines.length > 0 ? [...inlines, { type: "text", value: " " }, ...next] : next;
+	}, []);
 }
 
 // --- ADF → plain text ---
@@ -293,9 +340,9 @@ function extractBlockText(node: AdfNode): string {
 		case "orderedList":
 			return (node.content || [])
 				.map((item, i) => {
-					const prefix =
-						node.type === "orderedList" ? `${i + 1}. ` : "- ";
-					return `${prefix}${extractText(item)}`;
+					const start = (node.attrs?.order as number) ?? 1;
+					const prefix = node.type === "orderedList" ? `${start + i}. ` : "- ";
+					return `${prefix}${joinBlocks(item.content, "\n").replace(/\n/g, "\n  ")}`;
 				})
 				.join("\n");
 		case "blockquote":
@@ -307,9 +354,33 @@ function extractBlockText(node: AdfNode): string {
 			return extractText(node);
 		case "rule":
 			return "---";
+		case "taskList":
+		case "decisionList":
+			return (node.content || [])
+				.map((item) =>
+					item.type === "taskList"
+						? `  ${extractBlockText(item).replace(/\n/g, "\n  ")}`
+						: `- ${extractText(item)}`,
+				)
+				.join("\n");
+		case "table":
+			return (node.content || [])
+				.map((row) =>
+					(row.content || []).map((cell) => joinBlocks(cell.content, " ").replace(/\n\s*/g, " ")).join(" | "),
+				)
+				.join("\n");
+		case "expand":
+		case "nestedExpand":
+		case "layoutSection":
+		case "layoutColumn":
+			return joinBlocks(node.content, "\n");
 		default:
 			return extractText(node);
 	}
+}
+
+function joinBlocks(nodes: AdfNode[] = [], separator: string): string {
+	return nodes.map(extractBlockText).filter(Boolean).join(separator);
 }
 
 /**
