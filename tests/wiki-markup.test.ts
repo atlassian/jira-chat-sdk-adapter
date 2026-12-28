@@ -335,3 +335,17 @@ describe("wikiToAdf", () => {
 		});
 	});
 });
+
+describe("links in tables", () => {
+	it("keeps a link with a title in one cell", () => {
+		const table = wikiToAdf("|see [docs|https://example.com]|ok|").content[0];
+		const cells = table?.content?.[0]?.content;
+
+		expect(cells).toHaveLength(2);
+		expect(cells?.[0]?.content?.[0]?.content?.[1]).toEqual({
+			type: "text",
+			text: "docs",
+			marks: [{ type: "link", attrs: { href: "https://example.com" } }],
+		});
+	});
+});

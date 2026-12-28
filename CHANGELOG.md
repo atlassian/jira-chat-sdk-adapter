@@ -4,6 +4,10 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Fixed
+
+- Links with a title, such as `[docs|https://example.com]`, no longer split a wiki-markup table cell in two.
+
 ## [1.0.0] - 2026-12-18
 
 The first release as Atlassian's adapter, published as `@atlassian/jira-chat-sdk-adapter`. It's based on the community [`chat-adapter-jira`](https://github.com/KyleKincer/chat-adapter-jira) by Kyle Kincer (MIT), and changes most of its behaviour.
