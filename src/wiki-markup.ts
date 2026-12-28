@@ -230,10 +230,7 @@ function tableNode(rows: string[]): AdfNode {
 		type: "table",
 		content: rows.map((row) => {
 			const isHeader = row.startsWith("||");
-			const cells = row
-				.replace(/^\|\|?/, "")
-				.replace(/\|\|?\s*$/, "")
-				.split(/\|\|?/);
+			const cells = splitCells(row.replace(/^\|\|?/, "").replace(/\|\|?\s*$/, ""));
 			return {
 				type: "tableRow",
 				content: cells.map((cell) => ({
@@ -243,6 +240,16 @@ function tableNode(rows: string[]): AdfNode {
 			};
 		}),
 	};
+}
+
+/** Splits a table row on `|` and `||`, but not on the `|` inside `[text|url]`. */
+function splitCells(row: string): string[] {
+	const cells = [""];
+	for (const [token] of row.matchAll(/\[[^[\]]*\]|\|\|?|[^[|]+|\[/g)) {
+		if (token === "|" || token === "||") cells.push("");
+		else cells[cells.length - 1] += token;
+	}
+	return cells;
 }
 
 // --- Inline ---
