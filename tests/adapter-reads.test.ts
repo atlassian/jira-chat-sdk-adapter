@@ -367,3 +367,13 @@ describe("JiraFormatConverter", () => {
 	});
 });
 
+
+describe("renderFormatted tables", () => {
+	it("keeps a table as a markdown table", () => {
+		const adapter = new JiraAdapter({ cloudId: CLOUD_ID, email: "e", apiToken: "t" });
+
+		const markdown = adapter.renderFormatted(parseAst("| a | b |\n| - | - |\n| 1 | 2 |"));
+
+		expect(markdown).toBe("| a | b |\n| - | - |\n| 1 | 2 |");
+	});
+});

@@ -1,4 +1,4 @@
-import { BaseFormatConverter, parseMarkdown } from "chat";
+import { BaseFormatConverter, parseMarkdown, stringifyMarkdown } from "chat";
 import type { Content, List, Root } from "mdast";
 
 /**
@@ -40,6 +40,8 @@ export class JiraFormatConverter extends BaseFormatConverter {
 				return `\`\`\`${node.lang ?? ""}\n${node.value}\n\`\`\``;
 			case "thematicBreak":
 				return "---";
+			case "table":
+				return stringifyMarkdown({ type: "root", children: [node] }).trimEnd();
 			default:
 				return this.inlineToMarkdown(node);
 		}
