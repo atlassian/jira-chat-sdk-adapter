@@ -335,3 +335,11 @@ describe("wikiToAdf", () => {
 		});
 	});
 });
+
+describe("code block parameters", () => {
+	it("doesn't use a title as the language", () => {
+		expect(blocks("{code:title=Foo.java}\nint a;\n{code}")).toEqual([
+			{ type: "codeBlock", content: [text("int a;")] },
+		]);
+	});
+});
