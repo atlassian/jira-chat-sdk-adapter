@@ -513,9 +513,10 @@ function addMark(node: AdfNode, mark: AdfMark): AdfNode {
 	if (node.type !== "text") return node;
 	// Code only combines with a link, so **`code`** stays plain code.
 	if (mark.type !== "link" && node.marks?.some((m) => m.type === "code")) return node;
+	// ADF allows each mark once. The mark applied last is the outermost.
 	return {
 		...node,
-		marks: [...(node.marks || []), mark],
+		marks: [...(node.marks || []).filter((m) => m.type !== mark.type), mark],
 	};
 }
 
