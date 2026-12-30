@@ -677,3 +677,25 @@ describe("adfToPlainText: nodes without their own text", () => {
 		expect(adfToMdast(doc({ type: "blockCard", attrs: {} })).children).toEqual([]);
 	});
 });
+
+describe("linked code", () => {
+	it.each([
+		["link first", ["link", "code"]],
+		["code first", ["code", "link"]],
+	])("keeps the URL with the %s", (_, types) => {
+		const marks = types.map((type) =>
+			type === "link" ? { type, attrs: { href: "https://example.com" } } : { type },
+		);
+		const root = adfToMdast({
+			version: 1,
+			type: "doc",
+			content: [{ type: "paragraph", content: [{ type: "text", text: "x", marks }] }],
+		});
+		expect(root.children[0]).toEqual({
+			type: "paragraph",
+			children: [
+				{ type: "link", url: "https://example.com", children: [{ type: "inlineCode", value: "x" }] },
+			],
+		});
+	});
+});

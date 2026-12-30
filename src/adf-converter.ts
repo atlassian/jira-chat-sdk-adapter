@@ -214,7 +214,11 @@ function adfInlinesToMdast(nodes?: AdfNode[]): Content[] {
 }
 
 function wrapWithMarks(text: string, marks: AdfMark[]): Content {
-	let node: Content = { type: "text", value: text };
+	// Code has no children in mdast, so it's the innermost node whatever order
+	// Jira lists the marks in.
+	let node: Content = marks.some((mark) => mark.type === "code")
+		? { type: "inlineCode", value: text }
+		: { type: "text", value: text };
 
 	for (const mark of marks) {
 		switch (mark.type) {
@@ -223,9 +227,6 @@ function wrapWithMarks(text: string, marks: AdfMark[]): Content {
 				break;
 			case "em":
 				node = { type: "emphasis", children: [node] };
-				break;
-			case "code":
-				node = { type: "inlineCode", value: text };
 				break;
 			case "strike":
 				node = { type: "delete", children: [node] };
