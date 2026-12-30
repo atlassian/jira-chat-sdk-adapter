@@ -347,10 +347,39 @@ function extractText(node: AdfNode): string {
  * Convert an mdast AST to an ADF document.
  */
 export function mdastToAdf(ast: Root, options: AdfRenderOptions = {}): AdfDocument {
-	const content = ast.children
-		.map((node) => mdastBlockToAdf(node, options))
+	const content = resolveReferences(ast)
+		.children.map((node) => mdastBlockToAdf(node, options))
 		.filter((n): n is AdfNode => n !== null);
 	return { version: 1, type: "doc", content };
+}
+
+/**
+ * Turns reference-style links and images (`[docs][1]`) into inline ones, using
+ * the definitions anywhere in the document. The input isn't changed.
+ */
+function resolveReferences(ast: Root): Root {
+	const urls = new Map<string, string>();
+	const collect = (node: Root | RootContent) => {
+		// The first definition of a label wins, as in CommonMark.
+		if (node.type === "definition" && !urls.has(node.identifier)) urls.set(node.identifier, node.url);
+		if ("children" in node) node.children.forEach(collect);
+	};
+	collect(ast);
+	if (urls.size === 0) return ast;
+
+	const resolve = (node: RootContent): RootContent => {
+		const children = "children" in node ? (node.children as RootContent[]).map(resolve) : undefined;
+		if (node.type === "linkReference") {
+			const url = urls.get(node.identifier);
+			if (url !== undefined) return { type: "link", url, children } as RootContent;
+		}
+		if (node.type === "imageReference") {
+			const url = urls.get(node.identifier);
+			if (url !== undefined) return { type: "image", url, alt: node.alt };
+		}
+		return children ? ({ ...node, children } as RootContent) : node;
+	};
+	return { ...ast, children: ast.children.map(resolve) };
 }
 
 function mdastBlockToAdf(node: RootContent, options: AdfRenderOptions): AdfNode | null {
