@@ -677,3 +677,24 @@ describe("adfToPlainText: nodes without their own text", () => {
 		expect(adfToMdast(doc({ type: "blockCard", attrs: {} })).children).toEqual([]);
 	});
 });
+
+describe("reference-style links", () => {
+	const link = (text: string, href: string) => ({
+		type: "text",
+		text,
+		marks: [{ type: "link", attrs: { href } }],
+	});
+
+	it("resolves links and images against their definitions", () => {
+		const doc = mdastToAdf(
+			parseMarkdown("[docs][1] ![logo][2]\n\n> [Docs][]\n\n[1]: https://example.com/a\n[2]: https://example.com/b.png\n[docs]: https://example.com/c"),
+		);
+		expect(doc.content).toEqual([
+			{
+				type: "paragraph",
+				content: [link("docs", "https://example.com/a"), { type: "text", text: " " }, link("logo", "https://example.com/b.png")],
+			},
+			{ type: "blockquote", content: [{ type: "paragraph", content: [link("Docs", "https://example.com/c")] }] },
+		]);
+	});
+});
