@@ -30,9 +30,12 @@ export class JiraFormatConverter extends BaseFormatConverter {
 			case "heading":
 				return `${"#".repeat(node.depth)} ${this.inlinesToMarkdown(node.children)}`;
 			case "blockquote":
+				// A child block can span several lines, and each needs the marker.
 				return node.children
 					.map(convert)
-					.map((line) => `> ${line}`)
+					.join("\n\n")
+					.split("\n")
+					.map((line) => (line ? `> ${line}` : ">"))
 					.join("\n");
 			case "list":
 				return this.renderList(node as List, 0, convert);

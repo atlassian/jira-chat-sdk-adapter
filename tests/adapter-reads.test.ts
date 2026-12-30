@@ -367,3 +367,15 @@ describe("JiraFormatConverter", () => {
 	});
 });
 
+
+describe("rendering a quote", () => {
+	it.each([
+		"> a\n>\n> b",
+		"> ```\n> x\n>\n> y\n> ```",
+		"> - one\n> - two",
+		"> > a\n> >\n> > b",
+	])("keeps %j inside the quote", (markdown) => {
+		const converter = new JiraFormatConverter();
+		expect(converter.fromAst(parseAst(markdown))).toBe(markdown);
+	});
+});
