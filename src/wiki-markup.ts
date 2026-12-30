@@ -53,7 +53,8 @@ function parseBlocks(lines: string[]): AdfNode[] {
 			if (kind === "quote") {
 				blocks.push({ type: "blockquote", content: parseBlocks(body) });
 			} else {
-				const attrs = kind === "code" && param?.trim() ? { language: param.trim() } : undefined;
+				// The first parameter is the language, unless it's a named one such as title=.
+				const attrs = kind === "code" && param?.trim() && !param.includes("=") ? { language: param.trim() } : undefined;
 				const text = body.join("\n").replace(/^\n+|\n+$/g, "");
 				blocks.push({
 					type: "codeBlock",
