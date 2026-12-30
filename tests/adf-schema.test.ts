@@ -120,3 +120,13 @@ describe("ADF schema: cards", () => {
 		expect(errors(cardToAdf(card))).toBeUndefined();
 	});
 });
+
+describe("a linked image", () => {
+	it("has one link mark, to the outer URL", () => {
+		const doc = mdastToAdf(parseMarkdown("[![badge](https://example.com/b.svg)](https://example.com)"));
+		expect(errors(doc)).toBeUndefined();
+		expect(doc.content[0]?.content).toEqual([
+			{ type: "text", text: "badge", marks: [{ type: "link", attrs: { href: "https://example.com" } }] },
+		]);
+	});
+});
